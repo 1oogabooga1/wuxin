@@ -67,6 +67,8 @@ Instructors could disable hints, allow only the test input, or allow an accompan
 | [`agent-service`](agent-service/pom.xml) | Expose [CourseContext](agent-service/src/main/java/dev/wuxin/agent/course/CourseContext.java) through a request-scoped MCP adapter. Tutor orchestration and hint policy are planned. |
 | [`mcp-server`](mcp-server/README.md) | Provide read-only access to permitted course context through the Model Context Protocol (MCP). |
 
+The standalone [C sandbox](sandbox/README.md) runs one synthetic `array-max` function on one input. It has its own Linux tests. Connecting it to the agent and checking its result against a reference are still planned.
+
 From the repository root, use **JDK 21** and the included [Maven Wrapper](.mvn/wrapper/maven-wrapper.properties). The first run may need internet access to download Maven.
 
 ```sh
