@@ -1,10 +1,12 @@
-# Isolated C runner for the array maximum exercise
+# Isolated C runners for the array maximum exercise
 
 Run one team-written C function on one small array. The result is an observation for an offline experiment. Use synthetic code only.
 
-Kamran maintains the MCP server, PostgreSQL access and the execution environment. Dmitrii owns the agent and the future backend API for invoking the runner. This command runs independently of both Java modules. Keep credentials, course identifiers, the reference answer and any comparison program outside the runner.
+The Python command is the baseline. The Java 21 module adds a Spring Boot service for comparing NsJail with Bubblewrap. Both use the same [C harness](harness.c), function signature and input range. Neither runs inside the MCP server or agent.
 
-## Run the pilot
+Kamran maintains the MCP server, PostgreSQL access and the execution environment. Dmitrii owns the agent and the future backend API. Keep credentials, course identifiers and the trusted reference outside both jails.
+
+## Run the Python baseline
 
 Use a non-root account on a Debian x86-64 worker with unprivileged user namespaces, network namespaces and seccomp enabled. The [launcher](runner.py) uses the Debian GCC and glibc directory layout. The tested setup used Debian 13, GCC 14, Bubblewrap 0.12.0, util-linux 2.41.5 and Python 3.13 with the system `python3-seccomp` binding. The worker needs `gcc`, `libc6-dev`, `binutils`, `bubblewrap`, `util-linux`, `coreutils`, `python3` and `python3-seccomp`.
 
@@ -23,7 +25,7 @@ The example reproduces the initial-value bug in [the MCP demo](../mcp-server/src
 {"status": "ok", "value": 0}
 ```
 
-## Local command contract
+## Python command contract
 
 Write one UTF-8 JSON object to stdin and close the stream. The command accepts no arguments. The request limit is 64 KiB. Duplicate keys and additional fields are rejected.
 
@@ -44,16 +46,42 @@ Only exit code 0 with `status` equal to `ok` and a signed 32-bit integer `value`
 
 Stop on any error, missing result or invalid response. Never treat a crash or timeout as a counterexample. Keep the command path, limits and environment under host control. Keep diagnostics and observed values out of learner-facing hints. The backend still needs to enforce the candidate budget and recheck course permissions before releasing a hint.
 
+## Test the Java runner
+
+Use the same non-root Linux worker and C toolchain, JDK 21 and a trusted build of [NsJail 3.6](https://github.com/google/nsjail/tree/3.6) with its Kafel submodule. The Java tests run without Python or Bubblewrap. The comparison needs both runners.
+
+From the repository root, set `NSJAIL` to the absolute path of the executable. Passing `wuxin.nsjail` enables the integration tests. A plain Maven build runs the Java validation tests and skips the real NsJail tests.
+
+```sh
+NSJAIL="$(command -v nsjail)" || exit 1
+./mvnw -pl sandbox clean verify -Dwuxin.nsjail="$NSJAIL"
+./mvnw -pl sandbox -Dtest=PilotBenchmark -Dwuxin.nsjail="$NSJAIL" test
+```
+
+[ArrayMaximumRunner](src/main/java/dev/wuxin/sandbox/ArrayMaximumRunner.java) is a Spring bean with a typed `execute(String code, int... input)` method. The host sets `wuxin.nsjail` and `wuxin.sandbox.root`, the absolute path to this directory containing the policies and C files. The tests set the latter from the module directory. There is no HTTP or MCP endpoint.
+
+The host computes the maximum from a copy of the input only after a successful run. For the example above the service returns `Observation(0, false)` because the correct maximum is −2. The failures `INVALID_REQUEST`, `TIMEOUT` and `FAILED` carry no observation.
+
+The [benchmark](src/test/java/dev/wuxin/sandbox/PilotBenchmark.java) starts one Spring context and one Python interpreter. It checks [both demo functions on four arrays](src/test/java/dev/wuxin/sandbox/Pilot.java), discards one warm-up round, then alternates which runner goes first over ten rounds. Each of the 80 timed calls per runner compiles from scratch and starts a fresh execution jail. Python timing includes JSON parsing and validation. Java timing includes typed validation and the reference check. Both exclude host startup and benchmark communication. The report gives median and nearest-rank 95th percentile wall time.
+
 ## Isolation and limits
 
-Both stages start in fresh user, mount, network, PID, IPC and UTS namespaces. They receive a clean environment and no host working tree, home directory or service socket. The launcher kills the process group on timeout and closes its anonymous in-memory files after each invocation. There is no host execution fallback.
+Both stages start in fresh user, mount, network, PID, IPC and UTS namespaces. They receive a clean environment and no host working tree, home directory or service socket. Both launchers use `unshare --net` to create the network namespace with loopback down. NsJail reuses that namespace. If setup fails, execution stops.
 
 | Stage | Wall time | Address space per process | Files and processes |
 |---|---:|---:|---|
 | Compile | 5 s | 256 MiB | Read-only compiler tools, system libraries and headers, plus the harness. GCC uses a private 16 MiB temporary filesystem and produces a static binary. |
 | Execute | 1 s | 64 MiB | Only the binary is mounted. A seccomp allowlist excludes opening files, creating sockets and starting child processes. |
 
-Each stage has a per-process CPU backstop one second above its wall deadline, a 2 MiB limit per regular file, a 64-descriptor limit and no core dumps. The launcher accepts one framed integer and rejects extra output. It discards stderr.
+Each stage has a per-process CPU backstop one second above its wall deadline, a 2 MiB limit per regular file, a 64-descriptor limit and no core dumps. Both launchers accept one framed integer, reject extra output and discard stderr.
+
+Python kills the process group on timeout and closes its anonymous in-memory files after each invocation. [The Java launcher](src/main/java/dev/wuxin/sandbox/NsJail.java) redirects input and output through a private temporary directory and removes it on return. Use an executable, memory-backed `java.io.tmpdir` on a dedicated worker. Only the binary crosses from the [compile jail](nsjail/compile.cfg) to the [runtime jail](nsjail/run.cfg). On timeout or cancellation, Java asks NsJail to terminate and reap the child, then forces shutdown if needed.
+
+### Optional cgroup v2 limits for NsJail
+
+To bound each stage as a group, set `-Dwuxin.sandbox.cgroup=/sys/fs/cgroup/wuxin` to a dedicated subtree delegated to the worker. The operator must enable `cpu`, `memory` and `pids` in its `cgroup.subtree_control` and run the worker in a child group with permission to move its own processes. The launcher rejects the hierarchy root. An unavailable or unusable configured subtree fails the run.
+
+Compilation gets 256 MiB and 16 processes. Execution gets 64 MiB and one process. Both receive one CPU of quota. Omitting the property leaves the per-process limits and wall deadlines in effect without cgroup quotas.
 
 ## Limits of this prototype
 
