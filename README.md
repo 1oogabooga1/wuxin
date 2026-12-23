@@ -1,7 +1,15 @@
 <h1 align="center">
   <img src="docs/wuxin.svg" width="100%" alt="Wuxin 五芯 — Five cores. Five hearts. Five innovations.">
 </h1>
-
+<p align="center">
+  <a href="https://github.com/1oogabooga1/wuxin/actions/workflows/maven.yml">
+    <img alt="Java CI" src="https://github.com/1oogabooga1/wuxin/actions/workflows/maven.yml/badge.svg?branch=main&amp;event=push">
+  </a>
+  <a href="LICENSE">
+    <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-286B68">
+  </a>
+  <img alt="Java 21" src="https://img.shields.io/badge/Java-21-184C50">
+</p>
 <p align="center">
   <strong>Can one small test case help a student find a bug in C without giving away the fix?</strong>
 </p>
