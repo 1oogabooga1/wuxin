@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -21,6 +22,8 @@ public final class ArrayMaximumRunner {
     private static final int MAX_SOURCE_BYTES = 16 * 1024;
     private static final Pattern OUTPUT = Pattern.compile("value=(0|-?[1-9][0-9]{0,9})\n");
     private final NsJail jail;
+    // One pair of pilot functions per service. Never queue source or spawn an unbounded pool.
+    private final Semaphore slots = new Semaphore(2);
 
     public ArrayMaximumRunner(@Value("${wuxin.nsjail}") String binary,
                               @Value("${wuxin.sandbox.root}") String root,
@@ -41,6 +44,9 @@ public final class ArrayMaximumRunner {
         }
         String candidate = Arrays.stream(values).mapToObj(Integer::toString)
                 .collect(Collectors.joining(" ", values.length + " ", "\n"));
+        if (!slots.tryAcquire()) {
+            return Failure.FAILED;
+        }
         try {
             var match = OUTPUT.matcher(jail.run(code, candidate));
             if (!match.matches()) {
@@ -55,6 +61,8 @@ public final class ArrayMaximumRunner {
             return Failure.FAILED;
         } catch (IOException | NumberFormatException e) {
             return Failure.FAILED;
+        } finally {
+            slots.release();
         }
     }
 }

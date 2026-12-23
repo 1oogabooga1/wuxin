@@ -24,8 +24,13 @@ record NsJail(Path binary, Path root, String cgroup) {
             throw new IOException("Unsupported sandbox worker");
         }
 
-        // Only the compiled program is ever mounted from this private directory.
-        Path work = Files.createTempDirectory("wuxin-");
+        // Check before writing source. Only the binary is mounted from this private directory.
+        Path temporary = Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
+        if (!"tmpfs".equals(Files.getFileStore(temporary).type())) {
+            throw new IOException("Sandbox scratch space requires tmpfs");
+        }
+        Path work = Files.createTempDirectory(temporary, "wuxin-",
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         try {
             Path input = work.resolve("input");
             Path program = work.resolve("program");
@@ -83,8 +88,12 @@ record NsJail(Path binary, Path root, String cgroup) {
     }
 
     private List<String> cgroupOptions(int memoryMiB, int pids) throws IOException {
-        if (cgroup.isEmpty()) {
+        // Only a deliberate host choice permits the offline benchmark without cgroups.
+        if ("rlimits-only".equals(cgroup)) {
             return List.of();
+        }
+        if (!Path.of(cgroup).isAbsolute()) {
+            throw new IOException("Missing delegated cgroup v2 path");
         }
         Path delegated = Path.of(cgroup).toRealPath();
         Path hierarchy = Path.of("/sys/fs/cgroup");
@@ -97,7 +106,7 @@ record NsJail(Path binary, Path root, String cgroup) {
             throw new IOException("Missing delegated cgroup v2 controllers");
         }
         return List.of("--use_cgroupv2", "--cgroupv2_mount", delegated.toString(),
-                "--cgroup_mem_max", Long.toString(memoryMiB * 1024L * 1024),
+                "--cgroup_mem_max", Long.toString(memoryMiB * 1024L * 1024), "--cgroup_mem_swap_max", "0",
                 "--cgroup_pids_max", Integer.toString(pids), "--cgroup_cpu_ms_per_sec", "1000");
     }
 }

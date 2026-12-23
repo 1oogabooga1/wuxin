@@ -1,6 +1,8 @@
 """One synthetic array-max run. Only the trusted host invokes this command."""
 
+import errno
 import json
+import mmap
 import os
 from pathlib import Path
 import re
@@ -66,6 +68,32 @@ def parse_request(raw):
     return source, (" ".join(map(str, [len(values), *values])) + "\n").encode("ascii")
 
 
+def compiler_filter(destination):
+    import seccomp
+
+    # Match the Debian x86-64 toolchain policy in nsjail/compile.cfg.
+    policy = seccomp.SyscallFilter(defaction=seccomp.ERRNO(errno.EPERM))
+    for name in (
+        "execve", "fork", "vfork", "wait4", "exit", "exit_group", "getpid", "getppid",
+        "getpgrp", "getuid", "geteuid", "getgid", "getegid", "brk", "mmap", "mprotect",
+        "munmap", "mremap", "madvise", "arch_prctl", "set_tid_address", "set_robust_list",
+        "rseq", "futex", "getrandom", "prlimit64", "getrusage", "uname", "rt_sigaction",
+        "rt_sigprocmask", "rt_sigreturn", "sigaltstack", "clock_gettime", "times",
+        "access", "faccessat", "faccessat2", "newfstatat", "fstat", "stat", "lstat", "statx",
+        "openat", "close", "close_range", "lseek", "fcntl", "ioctl", "getcwd", "getdents64",
+        "readlink", "read", "pread64", "write", "writev", "copy_file_range", "pipe2",
+        "dup", "dup2", "dup3", "unlink", "unlinkat", "rename", "chmod", "fchmod",
+        "ftruncate", "umask",
+    ):
+        policy.add_rule(seccomp.ALLOW, name)
+    # glibc fork and vfork on this worker. No namespace flags.
+    policy.add_rule(seccomp.ERRNO(errno.ENOSYS), "clone3")
+    for flags in (0x1200011, 0x4111):
+        policy.add_rule(seccomp.ALLOW, "clone", seccomp.Arg(0, seccomp.EQ, flags))
+    policy.export_bpf(destination)
+    destination.seek(0)
+
+
 def runtime_filter(destination):
     import seccomp
 
@@ -73,10 +101,11 @@ def runtime_filter(destination):
     policy = seccomp.SyscallFilter(defaction=seccomp.KILL_PROCESS)
     for name in (
         "execve", "brk", "arch_prctl", "set_tid_address", "set_robust_list",
-        "rseq", "getrandom", "readlink", "readlinkat", "mprotect",
+        "rseq", "getrandom", "readlink", "readlinkat",
         "newfstatat", "fstat", "exit", "exit_group",
     ):
         policy.add_rule(seccomp.ALLOW, name)
+    policy.add_rule(seccomp.ALLOW, "mprotect", seccomp.Arg(2, seccomp.MASKED_EQ, mmap.PROT_EXEC, 0))
     policy.add_rule(seccomp.ALLOW, "prlimit64", seccomp.Arg(0, seccomp.EQ, 0),
                     seccomp.Arg(2, seccomp.EQ, 0))
     policy.add_rule(seccomp.ALLOW, "read", seccomp.Arg(0, seccomp.EQ, 0))
@@ -112,12 +141,16 @@ def run(source, candidate):
     if sys.platform != "linux" or os.uname().machine != "x86_64" or os.geteuid() == 0:
         raise RuntimeError
     with (
+        os.fdopen(os.memfd_create("compiler-filter"), "w+b") as compiler_policy,
         os.fdopen(os.memfd_create("filter"), "w+b") as policy,
         os.fdopen(os.memfd_create("program"), "w+b") as program,
         os.fdopen(os.memfd_create("result"), "w+b") as result,
     ):
+        compiler_filter(compiler_policy)
         runtime_filter(policy)
-        stage(COMPILE, source, program, memory=256, seconds=5)
+        compile_command = ["--seccomp", str(compiler_policy.fileno()), *COMPILE]
+        stage(compile_command, source, program, memory=256, seconds=5,
+              pass_fds=(compiler_policy.fileno(),))
         execute = [
             "--as-pid-1", "--perms", "0555", "--file", str(program.fileno()), "/program",
             "--remount-ro", "/", "--seccomp", str(policy.fileno()), "--", "/program",

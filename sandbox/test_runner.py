@@ -83,11 +83,12 @@ class RunnerTest(unittest.TestCase):
         code = function("return 1;", f'#if __has_include("{path}")\n#error host file visible\n#endif')
         self.assertEqual((0, {"status": "ok", "value": 1}, b""), attempt(code))
 
-    def test_runtime_rejects_files_sockets_and_child_processes(self):
+    def test_runtime_rejects_files_sockets_child_processes_and_executable_memory(self):
         for headers, body in [
             ("#include <fcntl.h>", 'open("/program", O_RDONLY);'),
             ("#include <sys/socket.h>", "socket(AF_INET, SOCK_STREAM, 0);"),
             ("#include <unistd.h>", "fork();"),
+            ("#include <sys/mman.h>", "mprotect(0, 0, PROT_EXEC);"),
         ]:
             with self.subTest(body=body):
                 code = function("if (a[0]) { " + body + " } return 1;", headers)
@@ -151,6 +152,11 @@ class RunnerTest(unittest.TestCase):
             with self.assertRaises(ImportError):
                 runner.run(function("return 1;").encode(), b"1 0\n")
             stage.assert_not_called()
+
+    def test_empty_compiler_policy_cannot_run_the_toolchain(self):
+        with patch.object(runner, "compiler_filter"):
+            with self.assertRaises(RuntimeError):
+                runner.run(function("return 1;").encode(), b"1 0\n")
 
 
 if __name__ == "__main__":

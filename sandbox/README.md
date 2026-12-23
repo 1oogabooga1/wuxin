@@ -1,6 +1,6 @@
 # Isolated C runners for the array maximum exercise
 
-Run one team-written C function on one small array. The result is an observation for an offline experiment. Use synthetic code only.
+Run one team-written C function on one small array. The result is an observation for an offline experiment. Use synthetic code only. See the [security review](SECURITY.md) for worker requirements, access boundaries and remaining risks.
 
 The Python command is the baseline. The Java 21 module adds a Spring Boot service for comparing NsJail with Bubblewrap. Both use the same [C harness](harness.c), function signature and input range. Neither runs inside the MCP server or agent.
 
@@ -50,17 +50,20 @@ Stop on any error, missing result or invalid response. Never treat a crash or ti
 
 Use the same non-root Linux worker and C toolchain, JDK 21 and a trusted build of [NsJail 3.6](https://github.com/google/nsjail/tree/3.6) with its Kafel submodule. The Java tests run without Python or Bubblewrap. The comparison needs both runners.
 
-From the repository root, set `NSJAIL` to the absolute path of the executable. Passing `wuxin.nsjail` enables the integration tests. A plain Maven build runs the Java validation tests and skips the real NsJail tests.
+From the repository root, set `NSJAIL` to the absolute path of the executable. Use a worker with an executable tmpfs for `java.io.tmpdir`. Passing `wuxin.nsjail` enables the integration tests. A plain Maven build runs the Java validation tests and skips the real NsJail tests.
+
+The commands below assume a [delegated cgroup](#cgroup-v2-limits-for-nsjail). For a local synthetic comparison on a worker without delegation, explicitly set `GROUP=rlimits-only` instead. This mode has no group quotas and is only for offline fixtures.
 
 ```sh
 NSJAIL="$(command -v nsjail)" || exit 1
-./mvnw -pl sandbox clean verify -Dwuxin.nsjail="$NSJAIL"
-./mvnw -pl sandbox -Dtest=PilotBenchmark -Dwuxin.nsjail="$NSJAIL" test
+GROUP=/sys/fs/cgroup/wuxin
+./mvnw -pl sandbox clean verify -Dwuxin.nsjail="$NSJAIL" -Dwuxin.sandbox.cgroup="$GROUP"
+./mvnw -pl sandbox -Dtest=PilotBenchmark -Dwuxin.nsjail="$NSJAIL" -Dwuxin.sandbox.cgroup="$GROUP" test
 ```
 
 [ArrayMaximumRunner](src/main/java/dev/wuxin/sandbox/ArrayMaximumRunner.java) is a Spring bean with a typed `execute(String code, int... input)` method. The host sets `wuxin.nsjail` and `wuxin.sandbox.root`, the absolute path to this directory containing the policies and C files. The tests set the latter from the module directory. There is no HTTP or MCP endpoint.
 
-The host computes the maximum from a copy of the input only after a successful run. For the example above the service returns `Observation(0, false)` because the correct maximum is −2. The failures `INVALID_REQUEST`, `TIMEOUT` and `FAILED` carry no observation.
+The host computes the maximum from a copy of the input only after a successful run. For the example above the service returns `Observation(0, false)` because the correct maximum is −2. The failures `INVALID_REQUEST`, `TIMEOUT` and `FAILED` carry no observation. One service instance admits two jobs at a time for the paired pilot. Further calls return `FAILED` immediately without starting a process.
 
 The [benchmark](src/test/java/dev/wuxin/sandbox/PilotBenchmark.java) starts one Spring context and one Python interpreter. It checks [both demo functions on four arrays](src/test/java/dev/wuxin/sandbox/Pilot.java), discards one warm-up round, then alternates which runner goes first over ten rounds. Each of the 80 timed calls per runner compiles from scratch and starts a fresh execution jail. Python timing includes JSON parsing and validation. Java timing includes typed validation and the reference check. Both exclude host startup and benchmark communication. The report gives median and nearest-rank 95th percentile wall time.
 
@@ -70,18 +73,18 @@ Both stages start in fresh user, mount, network, PID, IPC and UTS namespaces. Th
 
 | Stage | Wall time | Address space per process | Files and processes |
 |---|---:|---:|---|
-| Compile | 5 s | 256 MiB | Read-only compiler tools, system libraries and headers, plus the harness. GCC uses a private 16 MiB temporary filesystem and produces a static binary. |
-| Execute | 1 s | 64 MiB | Only the binary is mounted. A seccomp allowlist excludes opening files, creating sockets and starting child processes. |
+| Compile | 5 s | 256 MiB | Read-only tools, system libraries, headers and harness. A seccomp allowlist permits compiler subprocesses and file operations. GCC builds a static binary in a private 16 MiB tmpfs. |
+| Execute | 1 s | 64 MiB | Only the binary is mounted. A separate seccomp allowlist excludes opening files, creating sockets, starting children and adding execute permission with `mprotect`. |
 
 Each stage has a per-process CPU backstop one second above its wall deadline, a 2 MiB limit per regular file, a 64-descriptor limit and no core dumps. Both launchers accept one framed integer, reject extra output and discard stderr.
 
 Python kills the process group on timeout and closes its anonymous in-memory files after each invocation. [The Java launcher](src/main/java/dev/wuxin/sandbox/NsJail.java) redirects input and output through a private temporary directory and removes it on return. Use an executable, memory-backed `java.io.tmpdir` on a dedicated worker. Only the binary crosses from the [compile jail](nsjail/compile.cfg) to the [runtime jail](nsjail/run.cfg). On timeout or cancellation, Java asks NsJail to terminate and reap the child, then forces shutdown if needed.
 
-### Optional cgroup v2 limits for NsJail
+### Cgroup v2 limits for NsJail
 
-To bound each stage as a group, set `-Dwuxin.sandbox.cgroup=/sys/fs/cgroup/wuxin` to a dedicated subtree delegated to the worker. The operator must enable `cpu`, `memory` and `pids` in its `cgroup.subtree_control` and run the worker in a child group with permission to move its own processes. The launcher rejects the hierarchy root. An unavailable or unusable configured subtree fails the run.
+Set `wuxin.sandbox.cgroup` to an absolute path for a dedicated subtree below `/sys/fs/cgroup` delegated to the worker. The operator must enable `cpu`, `memory` and `pids` in its `cgroup.subtree_control` and run the worker in a child group with permission to move its own processes. The launcher rejects missing settings, the hierarchy root and unusable subtrees. It never retries with weaker limits.
 
-Compilation gets 256 MiB and 16 processes. Execution gets 64 MiB and one process. Both receive one CPU of quota. Omitting the property leaves the per-process limits and wall deadlines in effect without cgroup quotas.
+Compilation gets 256 MiB and 16 processes. Execution gets 64 MiB and one process. Each stage receives one CPU of quota and zero swap allowance. The kernel must expose `memory.swap.max`. The Python baseline uses per-process limits and wall deadlines only.
 
 ## Limits of this prototype
 

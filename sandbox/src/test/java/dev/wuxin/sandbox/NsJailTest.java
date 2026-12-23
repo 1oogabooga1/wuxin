@@ -8,9 +8,11 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
 import static dev.wuxin.sandbox.ArrayMaximumRunner.Failure.FAILED;
 import static dev.wuxin.sandbox.ArrayMaximumRunner.Failure.TIMEOUT;
@@ -48,6 +50,27 @@ class NsJailTest {
                 assertEquals(Pilot.CASES.get(i).expected(), results.get(i).get(15, TimeUnit.SECONDS));
             }
         }
+    }
+
+    @Test
+    void refusesExcessWorkAndReleasesCapacityAfterTimeout() throws Exception {
+        var start = new CyclicBarrier(3);
+        try (var pool = Executors.newFixedThreadPool(3)) {
+            var runs = IntStream.range(0, 3).mapToObj(i -> pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return runner.execute(function("for (;;) {}"), 0);
+            })).toList();
+            int timedOut = 0;
+            int rejected = 0;
+            for (var run : runs) {
+                var result = run.get(10, TimeUnit.SECONDS);
+                if (result == TIMEOUT) timedOut++;
+                if (result == FAILED) rejected++;
+            }
+            assertEquals(2, timedOut);
+            assertEquals(1, rejected);
+        }
+        assertEquals(new Observation(1, true), runner.execute(function("return a[0];"), 1));
     }
 
     @Test
@@ -98,9 +121,10 @@ class NsJailTest {
     }
 
     @Test
-    void deniesFilesSocketsAndChildProcessesAtRuntime() {
-        String headers = "#include <fcntl.h>\n#include <sys/socket.h>\n#include <unistd.h>\n";
-        for (String call : List.of("open(\"/program\", O_RDONLY);", "socket(AF_INET, SOCK_STREAM, 0);", "fork();")) {
+    void deniesFilesSocketsChildProcessesAndExecutableMemoryAtRuntime() {
+        String headers = "#include <fcntl.h>\n#include <sys/socket.h>\n#include <unistd.h>\n#include <sys/mman.h>\n";
+        for (String call : List.of("open(\"/program\", O_RDONLY);", "socket(AF_INET, SOCK_STREAM, 0);",
+                "fork();", "mprotect(0, 0, PROT_EXEC);")) {
             String code = headers + function("if (a[0]) { " + call + " } return 0;");
             assertEquals(new Observation(0, true), runner.execute(code, 0));
             assertEquals(FAILED, runner.execute(code, 1));
@@ -128,7 +152,9 @@ class NsJailTest {
     @Test
     void missingCgroupDelegationStopsExecution() {
         String root = Path.of("").toAbsolutePath().toString();
-        var restricted = new ArrayMaximumRunner(System.getProperty("wuxin.nsjail"), root, root);
-        assertEquals(FAILED, restricted.execute(function("return 0;"), 0));
+        for (String invalid : List.of("", " ", root, "/sys/fs/cgroup", "relative/path")) {
+            var restricted = new ArrayMaximumRunner(System.getProperty("wuxin.nsjail"), root, invalid);
+            assertEquals(FAILED, restricted.execute(function("return 0;"), 0));
+        }
     }
 }
