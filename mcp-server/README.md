@@ -23,6 +23,35 @@ WUXIN_SOURCE=demo WUXIN_STUDENT_ID=demo-a WUXIN_TASK_ID=array-max \
 
 The server waits for JSON-RPC on stdin. Stdout is reserved for MCP. Close stdin to exit. Choose `demo-a` for the zero-initialization bug, `demo-b` for the skipped last element or `demo-new` for no attempt.
 
+## Measure field access
+
+Auditing is off by default. To measure one hint, set `WUXIN_MCP_AUDIT=true` in the trusted server environment. For the demo, use the JAR built above.
+
+```sh
+WUXIN_MCP_AUDIT=true WUXIN_SOURCE=demo WUXIN_STUDENT_ID=demo-a WUXIN_TASK_ID=array-max \
+  java -jar "$JAR"
+```
+
+The server writes one JSON line to **stderr** for each call that reaches a course tool handler. Stdout and the three MCP results stay unchanged. This event comes from one local demo run.
+
+```json
+{"event":"course_tool","tool":"get_my_attempt","outcome":"RETURNED","fields":["attempt.code"],"elapsedNanos":1117631}
+```
+
+| Outcome | Fields recorded |
+|---|---|
+| `RETURNED` | `task.statement` and `task.topic`, `attempt.code`, or `feedback.verdict` and `feedback.diagnostics`. A returned empty string still counts. |
+| `EMPTY` | None. The tool returned `{}` because no attempt was selected or feedback is pending. |
+| `REJECTED` | None. The handler received unexpected arguments. |
+| `DENIED` | None. The provider denied access. |
+| `FAILED` | None. The handler could not complete the read or build its response. |
+
+Drain stderr separately for each server process. Count `course_tool` lines for handler calls, including repeats, and take the union of `fields` for distinct fields per hint. The SDK can reject a request before dispatch, for example when it contains extra arguments. Such requests generate no handler event. Count attempted calls at the trusted host if the experiment needs them.
+
+`elapsedNanos` measures server handling through result construction. It excludes process startup, transport and model time. A returned field describes the response prepared by the server. It does not establish that the model saw the field.
+
+The audit uses fixed tool and field names. It excludes IDs, arguments, values and exception text. Collection is best effort. A failed audit write leaves the tool result unchanged. Treat missing events as incomplete measurements and keep stderr separate from learner-facing output.
+
 ## Agent integration
 
 The future tutor can depend on [CourseContext](../agent-service/src/main/java/dev/wuxin/agent/course/CourseContext.java) alone. The backend owns the client. Inject `CourseClientFactory`, supply trusted absolute paths and derive both IDs from the authenticated session. Never accept scope, commands, environment variables or database settings from a model or browser.
@@ -82,7 +111,7 @@ Each database test creates a unique schema, applies Liquibase and drops that sch
 | `dev.wuxin.mcp` | `CourseServer` starts the process, selects the provider or dispatches migrations. |
 | `dev.wuxin.mcp.config` | `CourseDatabase` configures PostgreSQL and Liquibase. |
 | `dev.wuxin.mcp.model`, `.provider`, `.exception` | Scope, records, provider contract, demo and PostgreSQL adapters, access failure. |
-| `dev.wuxin.mcp.tool` | `CourseTools` registers tools, checks arguments, serializes results and translates errors. |
+| `dev.wuxin.mcp.tool` | `CourseTools` registers tools, checks arguments, serializes results and translates errors. `CourseToolAudit` emits optional field-access measurements. |
 | `dev.wuxin.agent.course`, `.course.model` | Transport-independent interface and agent records. |
 | `dev.wuxin.agent.mcp`, `.exception` | Client factory, protocol adapter and integration failures. |
 
