@@ -74,6 +74,7 @@ Instructors could disable hints, allow only the test input, or allow an accompan
 |:---|:---|
 | [`agent-service`](agent-service/README.md) | Expose [CourseContext](agent-service/src/main/java/dev/wuxin/agent/course/CourseContext.java) through a request-scoped MCP adapter and call [DeepSeek](agent-service/README.md#call-a-model). Tutor orchestration and hint policy are planned. |
 | [`mcp-server`](mcp-server/README.md) | Provide read-only access to permitted course context through the Model Context Protocol (MCP). |
+| [`sandbox`](sandbox/README.md) | Run one synthetic `array-max` function on one input. Compare the Python and Bubblewrap baseline with a Spring Boot service that uses NsJail and checks the result in Java. Agent integration is planned. |
 
 From the repository root, use **JDK 21** and the included [Maven Wrapper](.mvn/wrapper/maven-wrapper.properties). The first run may need internet access to download Maven.
 
@@ -82,7 +83,7 @@ From the repository root, use **JDK 21** and the included [Maven Wrapper](.mvn/w
 ./mvnw clean verify
 ```
 
-In PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The tests start local MCP processes. The [PostgreSQL tests](mcp-server/README.md#testing) require a disposable database or an opt-in Testcontainers run.
+In PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The tests start local MCP processes. The [PostgreSQL tests](mcp-server/README.md#testing) require a disposable database or an opt-in Testcontainers run. The [Linux sandbox tests and benchmark](sandbox/README.md#test-the-java-runner) are opt-in.
 
 Open a fresh [course client](mcp-server/README.md#agent-integration) for each hint, even for the same student and exercise. The first code or feedback read selects one submission for that request. Each read checks access again. The demo has no login, hint generator or live Lexue connection.
 
