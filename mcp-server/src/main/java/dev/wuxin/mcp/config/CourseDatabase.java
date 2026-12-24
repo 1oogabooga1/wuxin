@@ -9,7 +9,7 @@ import javax.sql.DataSource;
 
 /** Separate the read-only server connection settings from the migration command. */
 public final class CourseDatabase {
-    private CourseDatabase() {}
+    private CourseDatabase() { }
 
     public static JdbcClient readOnlyClient() {
         var db = fromEnvironment();
