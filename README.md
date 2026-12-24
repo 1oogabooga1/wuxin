@@ -1,7 +1,15 @@
 <h1 align="center">
   <img src="docs/wuxin.svg" width="100%" alt="Wuxin 五芯 — Five cores. Five hearts. Five innovations.">
 </h1>
-
+<p align="center">
+  <a href="https://github.com/1oogabooga1/wuxin/actions/workflows/maven.yml">
+    <img alt="Java CI" src="https://github.com/1oogabooga1/wuxin/actions/workflows/maven.yml/badge.svg?branch=main&amp;event=push">
+  </a>
+  <a href="LICENSE">
+    <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-286B68">
+  </a>
+  <img alt="Java 21" src="https://img.shields.io/badge/Java-21-184C50">
+</p>
 <p align="center">
   <strong>Can one small test case help a student find a bug in C without giving away the fix?</strong>
 </p>
@@ -96,5 +104,5 @@ We each lead one part of Wuxin and share responsibility for the experiment.
 | 一 | Dmitrii Dobrydin<br>[@1oogabooga1](https://github.com/1oogabooga1) | **Tech Lead & Backend Integration** | How can the tutor respect an instructor's hint policy at every step? |
 | 二 | Nihat Mursalli<br>[@NihatMursalli](https://github.com/NihatMursalli) | **Model Integration** | Can a model find a single input that distinguishes two bugs with the same score? |
 | 三 | Kamran Abdullayev<br>[@Voryalis](https://github.com/Voryalis) | **MCP & Course Data** | How little course information does the tutor need to give a useful hint? |
-| 四 | Aydana Dzhamalkhanova | **C Verification** | How can we check that a proposed input really exposes the bug before a learner sees it? |
+| 四 | Aydana Dzhamalkhanova | **Test & Verification Engineer** | How can we check that a proposed input really exposes the bug before a learner sees it? |
 | 五 | Ardak Shakmanova<br>[@ardyxxie](https://github.com/ardyxxie) | **Frontend & End-to-End Testing** | When does a short guiding question help more than a test input alone? |
