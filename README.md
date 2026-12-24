@@ -72,7 +72,7 @@ Instructors could disable hints, allow only the test input, or allow an accompan
 
 | Module | Responsibility |
 |:---|:---|
-| [`agent-service`](agent-service/pom.xml) | Expose [CourseContext](agent-service/src/main/java/dev/wuxin/agent/course/CourseContext.java) through a request-scoped MCP adapter. Tutor orchestration and hint policy are planned. |
+| [`agent-service`](agent-service/README.md) | Expose [CourseContext](agent-service/src/main/java/dev/wuxin/agent/course/CourseContext.java) through a request-scoped MCP adapter and call [DeepSeek](agent-service/README.md#call-a-model). Tutor orchestration and hint policy are planned. |
 | [`mcp-server`](mcp-server/README.md) | Provide read-only access to permitted course context through the Model Context Protocol (MCP). |
 
 From the repository root, use **JDK 21** and the included [Maven Wrapper](.mvn/wrapper/maven-wrapper.properties). The first run may need internet access to download Maven.
