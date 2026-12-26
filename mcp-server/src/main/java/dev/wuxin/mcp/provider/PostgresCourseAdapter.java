@@ -92,5 +92,5 @@ public final class PostgresCourseAdapter implements CourseContextProvider {
         return jdbc.sql(sql).param("student", scope.studentId()).param("task", scope.taskId());
     }
 
-    private record AttemptRow<T>(Long id, T value) {}
+    private record AttemptRow<T>(Long id, T value) { }
 }
