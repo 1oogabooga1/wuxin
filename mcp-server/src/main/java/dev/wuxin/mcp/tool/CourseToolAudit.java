@@ -1,25 +1,24 @@
 package dev.wuxin.mcp.tool;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.List;
-import java.util.Map;
 
 /** One server process serves one hint. The host can collect its stderr separately. */
 @Component
 final class CourseToolAudit {
-    enum Outcome {
-        RETURNED, EMPTY, REJECTED, DENIED, FAILED
-    }
-
     private final boolean enabled;
     private final PrintStream output;
 
-    CourseToolAudit() {
-        this(Boolean.parseBoolean(System.getenv("WUXIN_MCP_AUDIT")), System.err);
+    @Autowired
+    CourseToolAudit(@Value("${wuxin.mcp.audit:false}") String enabled) {
+        // Keep the original opt-in rule. Only "true" enables measurements.
+        this(Boolean.parseBoolean(enabled), System.err);
     }
 
     CourseToolAudit(boolean enabled, PrintStream output) {
@@ -28,20 +27,16 @@ final class CourseToolAudit {
     }
 
     // Tool and field names come from registration. Never pass a request, result or exception.
-    void record(String tool, List<String> fields, Outcome outcome, long elapsedNanos) {
+    void record(String tool, List<String> fields, CourseToolOutcome outcome, long elapsedNanos) {
         if (!enabled) {
             return;
         }
-        var event = Map.of(
-                "event", "course_tool",
-                "tool", tool,
-                "outcome", outcome.name(),
-                "fields", outcome == Outcome.RETURNED ? fields : List.of(),
-                "elapsedNanos", elapsedNanos);
         try {
+            var event = new CourseToolAuditEvent("course_tool", tool, outcome, fields, elapsedNanos);
             output.println(McpJsonDefaults.getMapper().writeValueAsString(event));
         } catch (IOException | RuntimeException ignored) {
             // Optional measurements must never replace a tool result or mask a provider failure.
+            return;
         }
     }
 }

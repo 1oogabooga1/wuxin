@@ -25,7 +25,7 @@ The server waits for JSON-RPC on stdin. Stdout is reserved for MCP. Close stdin 
 
 ## Measure field access
 
-Auditing is off by default. To measure one hint, set `WUXIN_MCP_AUDIT=true` in the trusted server environment. For the demo, use the JAR built above.
+The Spring property `wuxin.mcp.audit` defaults to `false`. To measure one hint, set `WUXIN_MCP_AUDIT=true` in the trusted server environment. For the demo, use the JAR built above.
 
 ```sh
 WUXIN_MCP_AUDIT=true WUXIN_SOURCE=demo WUXIN_STUDENT_ID=demo-a WUXIN_TASK_ID=array-max \

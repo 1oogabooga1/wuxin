@@ -52,6 +52,7 @@ class CourseToolsTest {
                 var result = spec.callHandler().apply(null, request);
                 assertTrue(result.isError());
                 assertNull(result.structuredContent());
+                assertEquals("This tool takes no arguments.", ((TextContent) result.content().getFirst()).text());
                 assertEvent(spec.tool().name(), "REJECTED", List.of());
             }
         }
@@ -103,6 +104,13 @@ class CourseToolsTest {
             var result = spec.callHandler().apply(null, CallToolRequest.builder(spec.tool().name()).build());
             assertFalse(Boolean.TRUE.equals(result.isError()));
         }
+        assertEquals(0, events.size());
+    }
+
+    @Test
+    void invalidAuditMetadataDoesNotEscapeOrEmitAPartialEvent() {
+        var audit = new CourseToolAudit(true, new PrintStream(events));
+        audit.record("get_current_task", null, CourseToolOutcome.RETURNED, 1);
         assertEquals(0, events.size());
     }
 
