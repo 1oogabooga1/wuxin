@@ -18,13 +18,13 @@ import java.util.Set;
 
 /** Converts raw tool calls from any provider. One bad call rejects the whole response. */
 final class ToolCallParser {
-    private static final TypeReference<Map<String, Object>> ARGUMENTS = new TypeReference<>() {};
+    private static final TypeReference<Map<String, Object>> ARGUMENTS = new TypeReference<>() { };
     private static final JsonMapper JSON = JsonMapper.builder(
                     JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
-    private ToolCallParser() {}
+    private ToolCallParser() { }
 
     static List<ToolCall> parse(List<AssistantMessage.ToolCall> calls, Set<String> offeredTools) {
         var ids = new HashSet<String>();
