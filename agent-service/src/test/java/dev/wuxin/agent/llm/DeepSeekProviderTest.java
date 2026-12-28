@@ -48,7 +48,7 @@ class DeepSeekProviderTest {
                     {"type":"object","properties":{"input":{"type":"array","items":{"type":"integer"}}}}
                     """).build();
 
-    private record Reply(int status, String body) {}
+    private record Reply(int status, String body) { }
 
     private final Queue<Reply> replies = new ArrayDeque<>();
     private final List<JsonNode> requests = Collections.synchronizedList(new ArrayList<>());

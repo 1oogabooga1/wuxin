@@ -25,6 +25,7 @@
     <modules>
         <module>agent-service</module>
         <module>mcp-server</module>
+        <module>sandbox</module>
     </modules>
 
     <properties>
