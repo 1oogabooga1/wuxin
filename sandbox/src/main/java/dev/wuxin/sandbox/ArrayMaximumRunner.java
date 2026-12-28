@@ -15,8 +15,10 @@ import java.util.stream.Collectors;
 /** Host-side pilot for synthetic array-max functions. Never pass a reference value into the jail. */
 @Service
 public final class ArrayMaximumRunner {
-    public sealed interface Result permits Observation, Failure {}
-    public record Observation(int value, boolean matchesReference) implements Result {}
+    public sealed interface Result permits Observation, Failure { }
+
+    public record Observation(int value, boolean matchesReference) implements Result { }
+
     public enum Failure implements Result { INVALID_REQUEST, TIMEOUT, FAILED }
 
     private static final int MAX_SOURCE_BYTES = 16 * 1024;

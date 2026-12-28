@@ -64,8 +64,12 @@ class NsJailTest {
             int rejected = 0;
             for (var run : runs) {
                 var result = run.get(10, TimeUnit.SECONDS);
-                if (result == TIMEOUT) timedOut++;
-                if (result == FAILED) rejected++;
+                if (result == TIMEOUT) {
+                    timedOut++;
+                }
+                if (result == FAILED) {
+                    rejected++;
+                }
             }
             assertEquals(2, timedOut);
             assertEquals(1, rejected);
